@@ -83,11 +83,11 @@ jobs:
           cp build/mGBA-GXA.exe LICENSE README.md README_ZH_CN.md mGBA-GXA/
           cp -r res/shaders res/licenses res/nointro.dat mGBA-GXA/
           $(command -v windeployqt6 || command -v windeployqt-qt6) --release --no-translations --no-opengl-sw mGBA-GXA/mGBA-GXA.exe
-          # Qt's FFmpeg plugin is not needed, and MSYS2 builds FFmpeg with GPL parts
-          rm -f mGBA-GXA/multimedia/ffmpeg* mGBA-GXA/{av,sw}*-*.dll
-          # windeployqt covers Qt only; the rest comes from what the exe and the plugins load
-          find mGBA-GXA -name '*.exe' -o -name '*.dll' | xargs -n1 ldd | awk '$3 ~ "^/ucrt64/" { print $3 }' | sort -u | xargs cp -ut mGBA-GXA
-          ! ls mGBA-GXA | grep -iE "avcodec|x264|x265"
+          # Qt's FFmpeg plugin is not needed, and MSYS2 builds FFmpeg with GPL parts. Without the plugin, take
+          # only what the exe and the other plugins load: windeployqt has already copied FFmpeg's own libraries.
+          rm -f mGBA-GXA/multimedia/ffmpeg* mGBA-GXA/*.dll
+          find mGBA-GXA -name '*.exe' -o -name '*.dll' | xargs -n1 ldd | awk '$3 ~ "^/ucrt64/" { print $3 }' | sort -u | xargs cp -t mGBA-GXA
+          if ls mGBA-GXA | grep -iE "avcodec|x264|x265"; then exit 1; fi
           ls mGBA-GXA
       - name: The package starts without MSYS2
         shell: pwsh
@@ -95,10 +95,10 @@ jobs:
           $env:PATH = "C:\Windows\System32;C:\Windows"
           New-Item -ItemType Directory C:\game | Out-Null
           Copy-Item src/gba/test/gxa/conformance.* C:\game
-          # The runner has no OpenGL, and the message about it would cover the game
+          # The runner has no OpenGL: the message about it would cover the game, and video sync would wait for ever
           New-Item -ItemType Directory "$env:APPDATA\mGBA-GXA" -Force | Out-Null
           Set-Content "$env:APPDATA\mGBA-GXA\qt.ini" "[General]`ndisplayDriver=0"
-          $p = Start-Process mGBA-GXA\mGBA-GXA.exe -ArgumentList "-C audioSync=0 -C videoSync=1 C:\game\conformance.gba" -PassThru
+          $p = Start-Process mGBA-GXA\mGBA-GXA.exe -ArgumentList "-C audioSync=0 -C videoSync=0 C:\game\conformance.gba" -PassThru
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -164,12 +164,12 @@ jobs:
       - name: Compare the picture with software drawing and with upstream mGBA
         continue-on-error: true
         run: |
-          shoot() { "$2" -C audioSync=0 -C videoSync=1 ~/game/conformance.gba & sleep 12; screencapture -x shot-$1.png; kill $!; sleep 1; }
+          shoot() { "$2" -C audioSync=0 -C videoSync=$3 ~/game/conformance.gba & sleep 12; screencapture -x shot-$1.png; kill $! || true; sleep 1; }
           curl -fsSLo up.dmg https://github.com/mgba-emu/mgba/releases/download/0.11.0/mGBA-0.11.0-macos.dmg
           hdiutil attach -quiet -mountpoint /tmp/up up.dmg
-          shoot upstream "$(ls -d /tmp/up/*.app /tmp/up/*/*.app 2>/dev/null | head -1)/Contents/MacOS/mGBA"
+          shoot upstream "$(find /tmp/up -maxdepth 2 -name "mGBA*.app" | head -1)/Contents/MacOS/mGBA" 1
           printf '[General]\ndisplayDriver=0\n' > ~/.config/mgba/qt.ini
-          shoot software build/qt/mGBA-GXA.app/Contents/MacOS/mGBA-GXA
+          shoot software build/qt/mGBA-GXA.app/Contents/MacOS/mGBA-GXA 0
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: 'screenshots-macos-${{ matrix.arch }}', path: shot-*.png }
