@@ -133,7 +133,34 @@ M_TEST_DEFINE(otherRom) {
 	_unload(core);
 }
 
+// Beside the ROM, all with track 1: packs for its header only, its version and its SHA-1. The names put the best last
+// where a directory is listed by name.
+M_TEST_DEFINE(otherName) {
+	struct mCore* core = _load();
+	struct GBA* gba = core->board;
+	strlcpy(core->dirs.baseName, "renamed", sizeof(core->dirs.baseName));
+	assert_int_equal(mCoreAutoloadGXA(core), 1);
+	assert_string_equal(GXAPackTitle(GXAGetPack(gba->gxa)), "by sha1");
+
+	void* rom = anonymousMemoryMap(GBA_SIZE_ROM0);
+	memcpy(rom, gba->memory.rom, gba->pristineRomSize);
+	((char*) rom)[gba->pristineRomSize - 1] ^= 1;
+	void* original = gba->memory.rom;
+	gba->memory.rom = rom;
+	assert_int_equal(mCoreAutoloadGXA(core), 1);
+	assert_string_equal(GXAPackTitle(GXAGetPack(gba->gxa)), "by version");
+	memcpy((char*) rom + 0xA0, "ANOTHER GAMEXXXX", 16);
+	assert_int_equal(mCoreAutoloadGXA(core), 0);
+	memcpy((char*) rom + 0xA0, (char*) original + 0xA0, 16);
+	((uint8_t*) rom)[0xBC] = 1;   // a version no rule names
+	assert_int_equal(mCoreAutoloadGXA(core), 0);
+	gba->memory.rom = original;
+	mappedMemoryFree(rom, GBA_SIZE_ROM0);
+	_unload(core);
+}
+
 M_TEST_SUITE_DEFINE(GXA,
 	cmocka_unit_test(conformance),
 	cmocka_unit_test(audible),
-	cmocka_unit_test(otherRom))
+	cmocka_unit_test(otherRom),
+	cmocka_unit_test(otherName))

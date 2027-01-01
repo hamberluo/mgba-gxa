@@ -48,14 +48,28 @@ static bool _target(struct mCore* core, struct GXATarget* out) {
 	}
 }
 
+static enum GXAMatch _match(const struct GXATarget* target, const struct GXAPack* pack) {
+	enum GXAMatch match = GXAPackMatch(pack, target->rom, target->pristineSize);
+	if (target->size != target->pristineSize && match != GXA_MATCH_SHA1 && match != GXA_MATCH_VERSION) {
+		enum GXAMatch patched = GXAPackMatch(pack, target->rom, target->size);
+		if (patched != GXA_MATCH_NONE) {
+			return patched;
+		}
+	}
+	return match;
+}
+
+static bool _isPack(const char* name, size_t length) {
+	return length > 4 && !strcasecmp(&name[length - 4], ".gxa");
+}
+
 static bool _add(const struct GXATarget* target, struct VFile* vf, const char* name) {
 	struct GXAPack* pack = GXAPackOpen(vf);
 	if (!pack) {
 		mLOG(GXA, WARN, "%s is not a valid pack", name);
 		return false;
 	}
-	if (GXAPackMatch(pack, target->rom, target->pristineSize) == GXA_MATCH_NONE &&
-	    GXAPackMatch(pack, target->rom, target->size) == GXA_MATCH_NONE) {
+	if (_match(target, pack) == GXA_MATCH_NONE) {
 		mLOG(GXA, WARN, "%s is for another ROM", name);
 	} else if (!GXAAddPack(*target->slot, pack)) {
 		mLOG(GXA, WARN, "%s has tracks of a pack already loaded, or %i packs are", name, GXA_PACKS);
@@ -65,6 +79,44 @@ static bool _add(const struct GXATarget* target, struct VFile* vf, const char* n
 	}
 	GXAPackClose(pack);
 	return false;
+}
+
+// Packs under any name. The player did not pair these, so only a full match counts, and the ROM's own SHA-1 goes first.
+static int _addOthers(const struct GXATarget* target, struct VDir* dir) {
+	struct GXAPack* byVersion[GXA_PACKS];
+	size_t held = 0;
+	int loaded = 0;
+	struct VDirEntry* entry;
+	dir->rewind(dir);
+	while ((entry = dir->listNext(dir))) {
+		const char* name = entry->name(entry);
+		if (!name || !_isPack(name, strlen(name))) {
+			continue;
+		}
+		struct GXAPack* pack = GXAPackOpen(dir->openFile(dir, name, O_RDONLY));
+		if (!pack) {
+			continue;
+		}
+		enum GXAMatch match = _match(target, pack);
+		if (match == GXA_MATCH_VERSION && held < GXA_PACKS) {
+			byVersion[held++] = pack;
+		} else if (match == GXA_MATCH_SHA1 && GXAAddPack(*target->slot, pack)) {
+			mLOG(GXA, INFO, "Loaded %s, which is for this ROM", name);
+			++loaded;
+		} else {
+			GXAPackClose(pack);
+		}
+	}
+	size_t i;
+	for (i = 0; i < held; ++i) {
+		if (GXAAddPack(*target->slot, byVersion[i])) {
+			mLOG(GXA, INFO, "Loaded \"%s\", which is for this ROM", GXAPackTitle(byVersion[i]));
+			++loaded;
+		} else {
+			GXAPackClose(byVersion[i]);
+		}
+	}
+	return loaded;
 }
 
 int mCoreAutoloadGXA(struct mCore* core) {
@@ -101,7 +153,7 @@ int mCoreAutoloadGXA(struct mCore* core) {
 		const char* name = entry->name(entry);
 		size_t length = name ? strlen(name) : 0;
 		// "<base>." + at least one character + ".gxa"
-		if (length < stem + 6 || strncmp(name, core->dirs.baseName, stem) || name[stem] != '.' || strcasecmp(&name[length - 4], ".gxa")) {
+		if (length < stem + 6 || strncmp(name, core->dirs.baseName, stem) || name[stem] != '.' || !_isPack(name, length)) {
 			continue;
 		}
 		vf = dir->openFile(dir, name, O_RDONLY);
@@ -110,6 +162,9 @@ int mCoreAutoloadGXA(struct mCore* core) {
 		} else {
 			refused = true;
 		}
+	}
+	if (!loaded) {
+		loaded = _addOthers(&target, dir);
 	}
 	return !loaded && refused ? -1 : loaded;
 }
