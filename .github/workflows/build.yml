@@ -1,0 +1,135 @@
+name: build
+on:
+  push:
+    branches: [gxa]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  # No FFmpeg: it would bring GPL code into the packages
+  OPTIONS: >-
+    -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED=OFF -DBUILD_STATIC=ON -DBUILD_SUITE=ON
+    -DUSE_FFMPEG=OFF -DUSE_DISCORD_RPC=OFF -DUSE_EDITLINE=OFF
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build qtbase5-dev qtmultimedia5-dev libqt5opengl5-dev libqt5multimedia5-plugins \
+            libsdl2-dev libzip-dev libpng-dev zlib1g-dev libsqlite3-dev libepoxy-dev libelf-dev liblua5.4-dev \
+            libfreetype-dev libjson-c-dev libcmocka-dev xvfb imagemagick
+      - run: cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=5 -DCMAKE_INSTALL_PREFIX=/usr && ninja -C build
+      - run: ctest --test-dir build --output-on-failure -j4
+        env: { QT_QPA_PLATFORM: offscreen }
+      - name: AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          QMAKE: /usr/bin/qmake
+          OUTPUT: mGBA-GXA-linux-x86_64.AppImage
+        run: |
+          DESTDIR=$PWD/AppDir cmake --install build
+          rm -rf AppDir/usr/share/metainfo AppDir/usr/include AppDir/usr/lib/*.a
+          for t in linuxdeploy/linuxdeploy linuxdeploy/linuxdeploy-plugin-qt; do
+            curl -fsSLO https://github.com/$t/releases/download/continuous/${t#*/}-x86_64.AppImage
+          done
+          chmod +x linuxdeploy*.AppImage
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage \
+            -e AppDir/usr/bin/mgba-qt -d AppDir/usr/share/applications/io.mgba.mGBA-GXA.desktop
+      - name: The package opens the conformance ROM with its pack
+        env: { APPIMAGE_EXTRACT_AND_RUN: 1 }
+        run: |
+          cp src/gba/test/gxa/conformance.* /tmp/
+          sudo apt-get remove -y qtbase5-dev libqt5gui5 > /dev/null
+          cat > smoke.sh <<'EOF'
+          ./mGBA-GXA-linux-x86_64.AppImage /tmp/conformance.gba &
+          pid=$!
+          for i in 1 2 3 4 5 6; do sleep 2; import -window root shot-$i.png; done
+          sleep 10; import -window root shot-end.png
+          kill -0 $pid && kill $pid
+          EOF
+          xvfb-run -s "-screen 0 800x600x24" bash smoke.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: mGBA-GXA-linux-x86_64, path: mGBA-GXA-linux-x86_64.AppImage, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: shot-*.png }
+
+  windows:
+    runs-on: windows-2022
+    defaults: { run: { shell: 'msys2 {0}' } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: git zip
+          pacboy: >-
+            cmake:p ninja:p gcc:p qt5-base:p qt5-multimedia:p qt5-tools:p SDL2:p libzip:p libpng:p sqlite3:p
+            libepoxy:p libelf:p lua:p freetype:p json-c:p cmocka:p ntldd:p pkgconf:p
+      - run: cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=5 && ninja -C build
+      - run: ctest --test-dir build --output-on-failure -j4
+        env: { QT_QPA_PLATFORM: offscreen }
+      - name: Package
+        run: |
+          mkdir mGBA-GXA
+          cp build/mGBA-GXA.exe LICENSE README.md README_ZH_CN.md mGBA-GXA/
+          cp -r res/shaders res/licenses res/nointro.dat mGBA-GXA/
+          bash tools/deploy-win.sh build/mGBA-GXA.exe "$PWD/mGBA-GXA" "$PWD"
+          ls mGBA-GXA
+      - name: The package starts without MSYS2
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          Copy-Item src/gba/test/gxa/conformance.* $env:TEMP
+          $p = Start-Process mGBA-GXA\mGBA-GXA.exe -ArgumentList "$env:TEMP\conformance.gba" -PassThru
+          Start-Sleep 10
+          if ($p.HasExited) { throw "exited with $($p.ExitCode)" }
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        with: { name: mGBA-GXA-windows-x86_64, path: mGBA-GXA, if-no-files-found: error }
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, arch: arm64 }
+          - { os: macos-15-intel, arch: x86_64 }
+    runs-on: ${{ matrix.os }}
+    env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: brew install ninja qt sdl2 libzip libpng lua json-c freetype cmocka
+      - run: |
+          export LIBRARY_PATH=$(brew --prefix)/lib
+          cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=6 -DCMAKE_PREFIX_PATH=$(brew --prefix) \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion | cut -d. -f1).0
+          ninja -C build
+      - run: ctest --test-dir build --output-on-failure -j3
+        env: { QT_QPA_PLATFORM: offscreen }
+      - name: Package
+        run: |
+          APP=build/qt/mGBA-GXA.app
+          cp -R res/shaders res/licenses res/nointro.dat LICENSE $APP/Contents/Resources/
+          $(brew --prefix)/bin/macdeployqt $APP -always-overwrite
+          codesign --force --deep -s - --entitlements res/entitlements.plist $APP
+          codesign --verify --deep --strict $APP
+          ditto -c -k --keepParent $APP mGBA-GXA-macos-${{ matrix.arch }}.zip
+      - name: The package starts without Homebrew's libraries
+        run: |
+          cp src/gba/test/gxa/conformance.* /tmp/
+          DYLD_PRINT_LIBRARIES=1 build/qt/mGBA-GXA.app/Contents/MacOS/mGBA-GXA /tmp/conformance.gba 2> libs.txt &
+          pid=$!
+          sleep 10
+          kill $pid
+          test -s libs.txt
+          ! grep -E "/opt/homebrew|/usr/local/(opt|Cellar|lib)" libs.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: 'mGBA-GXA-macos-${{ matrix.arch }}', path: '*.zip', if-no-files-found: error }
