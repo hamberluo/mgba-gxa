@@ -12,6 +12,7 @@
 #include <mgba/internal/gba/gxa.h>
 #include <mgba-util/audio-buffer.h>
 #include <mgba-util/memory.h>
+#include <mgba-util/string.h>
 #include <mgba-util/vfs.h>
 
 // The conformance ROM and pack of the gba-gxa repository (test-rom)
