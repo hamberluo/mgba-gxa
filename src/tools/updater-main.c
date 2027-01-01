@@ -22,6 +22,8 @@
 #include <synchapi.h>
 
 #define mkdir(X, Y) _mkdir(X)
+// MinGW's own access() does not take UTF-8
+#define access(X, Y) _access(X, Y)
 #ifndef S_ISDIR
 #define S_ISDIR(MODE) (((MODE) & _S_IFMT) == _S_IFDIR)
 #endif
