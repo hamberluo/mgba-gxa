@@ -203,7 +203,8 @@ jobs:
         with: { name: mGBA-GXA-windows-x86_64, path: out/mGBA-GXA }
       - run: |
           cd out
-          NAME=mGBA-GXA-$TAG-windows-x64
+          # No version: releases/latest/download/$NAME.zip always gets the newest
+          NAME=mGBA-GXA-windows-x64
           zip -qr $NAME.zip mGBA-GXA
           # The updater unpacks a whole block again for every file in it: no solid blocks
           7z a -mx=9 -ms=off $NAME.7z mGBA-GXA > /dev/null

@@ -3,6 +3,8 @@ mGBA-GXA
 
 An unofficial fork of [mGBA](https://mgba.io/) 0.11.0 that plays [GXA](https://github.com/hamberluo/gba-gxa) audio packs (voices and music stored outside the ROM) on Windows, macOS and Linux. It is not made or supported by the mGBA team: please report problems [here](https://github.com/hamberluo/mgba-gxa/issues), not to them.
 
+Download for Windows (64-bit), always the newest version: [mGBA-GXA-windows-x64.zip](https://github.com/hamberluo/mgba-gxa/releases/latest/download/mGBA-GXA-windows-x64.zip). The window's title shows the version.
+
 Put the pack in the game's folder and open the game. A pack made for exactly that version of the game is found under any name. To choose a pack yourself, give it the game's name: `game.gba` with `game.gxa`, and more packs as `game.music.gxa`, `game.voice.gxa` and so on; then only those are loaded. A message on the screen says whether they were loaded.
 
 Differences from mGBA: GXA 1.3 for GBA, GB and GBC games, and updates come from [this fork's releases](https://github.com/hamberluo/mgba-gxa/releases). In fast-forward, GXA audio speeds up with the game. The prebuilt packages have no video recording (FFmpeg).
