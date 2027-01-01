@@ -15,12 +15,12 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build qtbase5-dev qtmultimedia5-dev libqt5opengl5-dev libqt5multimedia5-plugins \
-            libsdl2-dev libzip-dev libpng-dev zlib1g-dev libsqlite3-dev libepoxy-dev libelf-dev liblua5.4-dev \
+            libsdl2-dev libzip-dev zipcmp zipmerge ziptool libpng-dev zlib1g-dev libsqlite3-dev libepoxy-dev libelf-dev liblua5.4-dev \
             libfreetype-dev libjson-c-dev libcmocka-dev xvfb imagemagick
       - run: cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=5 -DCMAKE_INSTALL_PREFIX=/usr && ninja -C build
       - run: ctest --test-dir build --output-on-failure -j4
@@ -52,9 +52,9 @@ jobs:
           kill -0 $pid && kill $pid
           EOF
           xvfb-run -s "-screen 0 800x600x24" bash smoke.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: mGBA-GXA-linux-x86_64, path: mGBA-GXA-linux-x86_64.AppImage, if-no-files-found: error }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with: { name: screenshots, path: shot-*.png }
 
@@ -62,17 +62,17 @@ jobs:
     runs-on: windows-2022
     defaults: { run: { shell: 'msys2 {0}' } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: git zip
           pacboy: >-
-            cmake:p ninja:p gcc:p qt5-base:p qt5-multimedia:p qt5-tools:p SDL2:p libzip:p libpng:p sqlite3:p
-            libepoxy:p libelf:p lua:p freetype:p json-c:p cmocka:p ntldd:p pkgconf:p
-      - run: cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=5 && ninja -C build
+            cmake:p ninja:p gcc:p qt6-base:p qt6-multimedia:p qt6-tools:p sdl3:p libzip:p libpng:p
+            libepoxy:p libelf:p lua:p freetype:p json-c:p cmocka:p pkgconf:p
+      - run: cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=6 && ninja -C build
       - run: ctest --test-dir build --output-on-failure -j4
         env: { QT_QPA_PLATFORM: offscreen }
       - name: Package
@@ -80,7 +80,9 @@ jobs:
           mkdir mGBA-GXA
           cp build/mGBA-GXA.exe LICENSE README.md README_ZH_CN.md mGBA-GXA/
           cp -r res/shaders res/licenses res/nointro.dat mGBA-GXA/
-          bash tools/deploy-win.sh build/mGBA-GXA.exe "$PWD/mGBA-GXA" "$PWD"
+          $(command -v windeployqt6 || command -v windeployqt-qt6) --release --no-translations --no-opengl-sw mGBA-GXA/mGBA-GXA.exe
+          # windeployqt covers Qt only; the rest comes from what the exe and the plugins load
+          find mGBA-GXA -name '*.exe' -o -name '*.dll' | xargs -n1 ldd | awk '$3 ~ "^/ucrt64/" { print $3 }' | sort -u | xargs cp -ut mGBA-GXA
           ls mGBA-GXA
       - name: The package starts without MSYS2
         shell: pwsh
@@ -91,7 +93,7 @@ jobs:
           Start-Sleep 10
           if ($p.HasExited) { throw "exited with $($p.ExitCode)" }
           Stop-Process $p
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: mGBA-GXA-windows-x86_64, path: mGBA-GXA, if-no-files-found: error }
 
   macos:
@@ -99,14 +101,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14, arch: arm64 }
+          - { os: macos-15, arch: arm64 }
           - { os: macos-15-intel, arch: x86_64 }
     runs-on: ${{ matrix.os }}
     env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      - run: brew install ninja qt sdl2 libzip libpng lua json-c freetype cmocka
+      - run: brew install ninja qt sdl3 libzip libpng lua json-c freetype cmocka
       - run: |
           export LIBRARY_PATH=$(brew --prefix)/lib
           cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=6 -DCMAKE_PREFIX_PATH=$(brew --prefix) \
@@ -131,5 +133,5 @@ jobs:
           kill $pid
           test -s libs.txt
           ! grep -E "/opt/homebrew|/usr/local/(opt|Cellar|lib)" libs.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: 'mGBA-GXA-macos-${{ matrix.arch }}', path: '*.zip', if-no-files-found: error }
