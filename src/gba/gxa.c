@@ -105,7 +105,7 @@ struct GXA {
 	bool gainSet;
 };
 
-static void _close(struct GXAChannel* c) {
+static void _closeChannel(struct GXAChannel* c) {
 	if (c->dec) {
 		stb_vorbis_close(c->dec);
 		c->dec = NULL;
@@ -113,12 +113,12 @@ static void _close(struct GXAChannel* c) {
 }
 
 static void _stop(struct GXAChannel* c, uint16_t state) {
-	_close(c);
+	_closeChannel(c);
 	c->state = state;
 }
 
 // Opens c->track's decoder; on failure sets the channel's state and returns false.
-static bool _open(struct GXA* gxa, struct GXAChannel* c) {
+static bool _openChannel(struct GXA* gxa, struct GXAChannel* c) {
 	const void* data;
 	size_t size;
 	int32_t loopFrame;
@@ -152,11 +152,11 @@ static bool _open(struct GXA* gxa, struct GXAChannel* c) {
 }
 
 static void _play(struct GXA* gxa, struct GXAChannel* c, bool loop) {
-	_close(c);
+	_closeChannel(c);
 	c->elapsedMs = 0;
 	c->pos = 0;
 	c->loop = loop;
-	if (!_open(gxa, c)) {
+	if (!_openChannel(gxa, c)) {
 		return;
 	}
 	c->cur = c->target = c->vol / (float) GXA_UNITY;
@@ -167,7 +167,7 @@ static void _play(struct GXA* gxa, struct GXAChannel* c, bool loop) {
 static void _reset(struct GXA* gxa) {
 	size_t i;
 	for (i = 0; i < GXA_CHANNELS; ++i) {
-		_close(&gxa->ch[i]);
+		_closeChannel(&gxa->ch[i]);
 		memset(&gxa->ch[i], 0, sizeof(gxa->ch[i]));
 		gxa->ch[i].vol = GXA_UNITY;
 	}
@@ -193,7 +193,7 @@ void GXADestroy(struct GXA* gxa) {
 	}
 	size_t i;
 	for (i = 0; i < GXA_CHANNELS; ++i) {
-		_close(&gxa->ch[i]);
+		_closeChannel(&gxa->ch[i]);
 	}
 	GXASetPack(gxa, NULL);
 	free(gxa);
@@ -521,7 +521,7 @@ void GXAProduceLane(struct GXA* gxa, unsigned frames, unsigned rate) {
 	_produce(gxa, &gxa->laneRing, _laneMask(gxa), frames, rate);
 }
 
-static size_t _read(struct GXARing* r, int16_t* stereo, size_t maxFrames) {
+static size_t _readRing(struct GXARing* r, int16_t* stereo, size_t maxFrames) {
 	size_t n = 0;
 	while (n < maxFrames && r->count) {
 		stereo[n * 2] = r->buf[r->read * 2];
@@ -534,11 +534,11 @@ static size_t _read(struct GXARing* r, int16_t* stereo, size_t maxFrames) {
 }
 
 size_t GXARead(struct GXA* gxa, int16_t* stereo, size_t maxFrames) {
-	return _read(&gxa->ring, stereo, maxFrames);
+	return _readRing(&gxa->ring, stereo, maxFrames);
 }
 
 size_t GXAReadLane(struct GXA* gxa, int16_t* stereo, size_t maxFrames) {
-	return _read(&gxa->laneRing, stereo, maxFrames);
+	return _readRing(&gxa->laneRing, stereo, maxFrames);
 }
 
 void GXAMix(struct GXA* gxa, int16_t* stereo, unsigned frames, unsigned rate, int volume) {
@@ -677,7 +677,7 @@ void GXADeserialize(struct GXA* gxa, const struct mStateExtdataItem* item) {
 				c->state = STATE_ENDED;
 			} else {
 				uint16_t state = c->state;
-				if (_open(gxa, c)) {
+				if (_openChannel(gxa, c)) {
 					c->state = state;
 				}
 			}

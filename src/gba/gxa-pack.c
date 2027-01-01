@@ -6,6 +6,7 @@
 #include <mgba/internal/gba/gxa.h>
 
 #include <mgba-util/sha1.h>
+#include <mgba-util/string.h>
 #include <mgba-util/vfs.h>
 
 // cJSON is compiled here, so builds that take src/gba/*.c need no extra source
