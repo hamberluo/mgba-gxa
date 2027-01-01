@@ -129,13 +129,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      # Qt's own build: Homebrew would compile Qt from source on Intel
+      # Qt 5, as upstream: with Qt 6 the OpenGL picture stays black. Homebrew has no Intel build of it,
+      # and Qt's own has no arm64.
       - run: |
           brew install ninja sdl3 libzip libpng lua json-c freetype cmocka
-          pipx run aqtinstall install-qt mac desktop 6.8.3 clang_64 -m qtmultimedia -O ~/Qt
+          if [ ${{ matrix.arch }} = arm64 ]; then
+            brew install qt@5
+            echo "QT=$(brew --prefix qt@5)" >> $GITHUB_ENV
+          else
+            pipx run aqtinstall install-qt mac desktop 5.15.2 clang_64 -O ~/Qt
+            echo "QT=$HOME/Qt/5.15.2/clang_64" >> $GITHUB_ENV
+          fi
       - run: |
           export LIBRARY_PATH=$(brew --prefix)/lib
-          cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=6 "-DCMAKE_PREFIX_PATH=$HOME/Qt/6.8.3/macos;$(brew --prefix)" \
+          cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=5 "-DCMAKE_PREFIX_PATH=$QT;$(brew --prefix)" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion | cut -d. -f1).0
           ninja -C build
       - run: ctest --test-dir build --output-on-failure -j3
@@ -144,7 +151,7 @@ jobs:
         run: |
           APP=build/qt/mGBA-GXA.app
           cp -R res/shaders res/licenses res/nointro.dat LICENSE $APP/Contents/Resources/
-          ~/Qt/6.8.3/macos/bin/macdeployqt $APP -always-overwrite
+          $QT/bin/macdeployqt $APP -always-overwrite
           rm -f $APP/Contents/PlugIns/multimedia/libffmpeg* $APP/Contents/Frameworks/lib{av,sw}*.dylib
           tools/bundle-rpath.sh $APP
           codesign --force --deep -s - --entitlements res/entitlements.plist $APP
@@ -153,7 +160,7 @@ jobs:
       - name: The package starts without Homebrew's libraries
         run: |
           mkdir ~/game && cp src/gba/test/gxa/conformance.* ~/game/
-          mv ~/Qt ~/Qt-away
+          [ ! -d ~/Qt ] || mv ~/Qt ~/Qt-away
           DYLD_PRINT_LIBRARIES=1 build/qt/mGBA-GXA.app/Contents/MacOS/mGBA-GXA -C audioSync=0 -C videoSync=1 ~/game/conformance.gba 2> libs.txt &
           pid=$!
           for i in 1 2 3 4 5 6; do sleep 2; screencapture -x shot-$i.png || true; done

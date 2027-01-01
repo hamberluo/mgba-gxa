@@ -496,6 +496,16 @@ Download size: %3</source>
 </context>
 <context>
     <name>QGBA::CoreController</name>
+    <message numerus="yes">
+        <source>GXA audio: %n pack(s) loaded</source>
+        <translation>
+            <numerusform>GXA 音频：已加载 %n 个音频包</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The GXA pack beside this game is for another version</source>
+        <translation>游戏旁边的 GXA 音频包是给其他版本用的</translation>
+    </message>
     <message>
         <location filename="../CoreController.cpp" line="106"/>
         <source>Reset r%1-%2 %3</source>
