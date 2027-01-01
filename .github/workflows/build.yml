@@ -43,10 +43,11 @@ jobs:
       - name: The package opens the conformance ROM with its pack
         env: { APPIMAGE_EXTRACT_AND_RUN: 1 }
         run: |
-          cp src/gba/test/gxa/conformance.* /tmp/
+          # mGBA asks before it opens a game from a temporary directory
+          mkdir ~/game && cp src/gba/test/gxa/conformance.* ~/game/
           sudo apt-get remove -y qtbase5-dev libqt5gui5 > /dev/null
           cat > smoke.sh <<'EOF'
-          ./mGBA-GXA-linux-x86_64.AppImage /tmp/conformance.gba &
+          ./mGBA-GXA-linux-x86_64.AppImage ~/game/conformance.gba &
           pid=$!
           for i in 1 2 3 4 5 6; do sleep 2; import -window root shot-$i.png; done
           sleep 10; import -window root shot-end.png
@@ -57,7 +58,7 @@ jobs:
         with: { name: mGBA-GXA-linux-x86_64, path: mGBA-GXA-linux-x86_64.AppImage, if-no-files-found: error }
       - uses: actions/upload-artifact@v5
         if: always()
-        with: { name: screenshots, path: shot-*.png }
+        with: { name: screenshots-linux, path: shot-*.png }
 
   windows:
     runs-on: windows-2022
@@ -89,11 +90,23 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "C:\Windows\System32;C:\Windows"
-          Copy-Item src/gba/test/gxa/conformance.* $env:TEMP
-          $p = Start-Process mGBA-GXA\mGBA-GXA.exe -ArgumentList "$env:TEMP\conformance.gba" -PassThru
-          Start-Sleep 10
+          New-Item -ItemType Directory C:\game | Out-Null
+          Copy-Item src/gba/test/gxa/conformance.* C:\game
+          $p = Start-Process mGBA-GXA\mGBA-GXA.exe -ArgumentList C:\game\conformance.gba -PassThru
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          foreach ($i in 1..6) {
+            Start-Sleep 2
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD\shot-$i.png")
+          }
           if ($p.HasExited) { throw "exited with $($p.ExitCode)" }
           Stop-Process $p
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: screenshots-windows, path: shot-*.png }
       - uses: actions/upload-artifact@v5
         with: { name: mGBA-GXA-windows-x86_64, path: mGBA-GXA, if-no-files-found: error }
 
@@ -105,14 +118,18 @@ jobs:
           - { os: macos-15, arch: arm64 }
           - { os: macos-15-intel, arch: x86_64 }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     env: { HOMEBREW_NO_AUTO_UPDATE: 1, HOMEBREW_NO_INSTALL_CLEANUP: 1 }
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      - run: brew install ninja qt sdl3 libzip libpng lua json-c freetype cmocka
+      # Qt's own build: Homebrew would compile Qt from source on Intel
+      - run: |
+          brew install ninja sdl3 libzip libpng lua json-c freetype cmocka
+          pipx run aqtinstall install-qt mac desktop 6.8.3 clang_64 -m qtmultimedia -O ~/Qt
       - run: |
           export LIBRARY_PATH=$(brew --prefix)/lib
-          cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=6 -DCMAKE_PREFIX_PATH=$(brew --prefix) \
+          cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=6 "-DCMAKE_PREFIX_PATH=$HOME/Qt/6.8.3/macos;$(brew --prefix)" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion | cut -d. -f1).0
           ninja -C build
       - run: ctest --test-dir build --output-on-failure -j3
@@ -121,18 +138,22 @@ jobs:
         run: |
           APP=build/qt/mGBA-GXA.app
           cp -R res/shaders res/licenses res/nointro.dat LICENSE $APP/Contents/Resources/
-          $(brew --prefix)/bin/macdeployqt $APP -always-overwrite
+          ~/Qt/6.8.3/macos/bin/macdeployqt $APP -always-overwrite
           codesign --force --deep -s - --entitlements res/entitlements.plist $APP
           codesign --verify --deep --strict $APP
           ditto -c -k --keepParent $APP mGBA-GXA-macos-${{ matrix.arch }}.zip
       - name: The package starts without Homebrew's libraries
         run: |
-          cp src/gba/test/gxa/conformance.* /tmp/
-          DYLD_PRINT_LIBRARIES=1 build/qt/mGBA-GXA.app/Contents/MacOS/mGBA-GXA /tmp/conformance.gba 2> libs.txt &
+          mkdir ~/game && cp src/gba/test/gxa/conformance.* ~/game/
+          mv ~/Qt ~/Qt-away
+          DYLD_PRINT_LIBRARIES=1 build/qt/mGBA-GXA.app/Contents/MacOS/mGBA-GXA ~/game/conformance.gba 2> libs.txt &
           pid=$!
-          sleep 10
+          for i in 1 2 3 4 5 6; do sleep 2; screencapture -x shot-$i.png || true; done
           kill $pid
           test -s libs.txt
           ! grep -E "/opt/homebrew|/usr/local/(opt|Cellar|lib)" libs.txt
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: 'screenshots-macos-${{ matrix.arch }}', path: shot-*.png }
       - uses: actions/upload-artifact@v5
         with: { name: 'mGBA-GXA-macos-${{ matrix.arch }}', path: '*.zip', if-no-files-found: error }

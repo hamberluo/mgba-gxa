@@ -118,7 +118,7 @@ static void _vd7zFreeTemp(ISzAllocPtr p, void* address) {
 }
 
 struct VDir* VDirOpen7z(const char* path, int flags) {
-	if (flags & O_WRONLY || flags & O_CREAT) {
+	if (!path || flags & O_WRONLY || flags & O_CREAT) {
 		return NULL;
 	}
 
