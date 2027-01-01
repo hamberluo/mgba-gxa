@@ -16,11 +16,11 @@ while :; do
 		otool -L "$FW/$name" | sed -nE "s#^[[:space:]]+(/(opt/homebrew|usr/local)/[^ ]+) .*#\1#p" | while read -r dep; do
 			install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$FW/$name"
 		done
-		otool -l "$FW/$name" | grep -q "path @loader_path " || install_name_tool -add_rpath @loader_path "$FW/$name"
 	done
 done
-# A search path into Homebrew would win over the copies on a Mac that has Homebrew
+# Look beside the library itself, and never in Homebrew: on a Mac that has it, it would win over the copies
 for lib in "$FW"/*.dylib; do
+	otool -l "$lib" | grep -q "path @loader_path " || install_name_tool -add_rpath @loader_path "$lib"
 	otool -l "$lib" | sed -nE 's#^ +path (/(opt/homebrew|usr/local)[^ ]*) .*#\1#p' | sort -u | while read -r path; do
 		install_name_tool -delete_rpath "$path" "$lib"
 	done
