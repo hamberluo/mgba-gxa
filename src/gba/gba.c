@@ -13,6 +13,7 @@
 #include <mgba/internal/gba/cheats.h>
 #include <mgba/internal/gba/io.h>
 #include <mgba/internal/gba/overrides.h>
+#include <mgba/internal/gba/gxa.h>
 
 #include <mgba-util/patch.h>
 #include <mgba-util/crc32.h>
@@ -111,6 +112,7 @@ static void GBAInit(void* cpu, struct mCPUComponent* component) {
 	gba->biosVf = NULL;
 
 	gba->stream = NULL;
+	gba->gxa = NULL;
 	gba->keyCallback = NULL;
 	mCoreCallbacksListInit(&gba->coreCallbacks, 0);
 
@@ -178,6 +180,9 @@ void GBAUnloadROM(struct GBA* gba) {
 }
 
 void GBADestroy(struct GBA* gba) {
+	GXADestroy(gba->gxa);
+	gba->gxa = NULL;
+
 	GBAUnloadROM(gba);
 	GBAUnloadMB(gba);
 
@@ -259,6 +264,9 @@ void GBAReset(struct ARMCore* cpu) {
 	GBAVideoReset(&gba->video);
 	GBAAudioReset(&gba->audio);
 	GBAIOInit(gba);
+	if (gba->gxa) {
+		GXADeserialize(gba->gxa, NULL); // registers go back, packs stay
+	}
 	GBATimerInit(gba);
 
 	GBASIOReset(&gba->sio);

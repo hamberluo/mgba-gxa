@@ -178,6 +178,7 @@ int main(int argc, char * argv[]) {
 	}
 #endif
 
+	mCoreAutoloadGXA(core);
 	core->reset(core);
 
 	mArgumentsApplyFileLoads(&args, core);

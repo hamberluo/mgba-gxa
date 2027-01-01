@@ -12,6 +12,7 @@
 #include <mgba/internal/gba/io.h>
 #include <mgba/internal/gba/serialize.h>
 #include <mgba/internal/gba/video.h>
+#include <mgba/internal/gba/gxa.h>
 
 #define MP2K_LOCK_MAX 8
 
@@ -415,12 +416,18 @@ static void _sample(struct mTiming* timing, void* user, uint32_t cyclesLate) {
 	memset(audio->chB.samples, audio->chB.samples[samples - 1], sizeof(audio->chB.samples));
 
 	mCoreSyncLockAudio(audio->p->sync);
-	mAudioBufferWrite(&audio->psg.buffer, (int16_t*) audio->currentSamples, samples);
+	// A copy: savestates keep currentSamples as the game made them
+	struct mStereoSample mixed[GBA_MAX_SAMPLES];
+	memcpy(mixed, audio->currentSamples, sizeof(*mixed) * samples);
+	if (audio->p->gxa) {
+		GXAMix(audio->p->gxa, (int16_t*) mixed, samples, GBA_ARM7TDMI_FREQUENCY / audio->sampleInterval, audio->masterVolume);
+	}
+	mAudioBufferWrite(&audio->psg.buffer, (int16_t*) mixed, samples);
 	if (audio->p->stream) {
 		if (audio->p->stream->postAudioFrame) {
 			int i;
 			for (i = 0; i < samples; ++i) {
-				audio->p->stream->postAudioFrame(audio->p->stream, audio->currentSamples[i].left,audio->currentSamples[i].right);
+				audio->p->stream->postAudioFrame(audio->p->stream, mixed[i].left, mixed[i].right);
 			}
 		}
 		if (audio->p->stream->postAudioBuffer) {

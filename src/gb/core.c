@@ -6,6 +6,7 @@
 #include <mgba/gb/core.h>
 
 #include <mgba/core/core.h>
+#include <mgba/core/serialize.h>
 #include <mgba/internal/debugger/symbols.h>
 #include <mgba/internal/gb/cheats.h>
 #include <mgba/internal/gb/debugger/cli.h>
@@ -18,6 +19,7 @@
 #include <mgba/internal/gb/renderers/software.h>
 #include <mgba/internal/gb/renderers/proxy.h>
 #include <mgba/internal/gb/serialize.h>
+#include <mgba/internal/gba/gxa.h>
 #include <mgba/internal/sm83/sm83.h>
 #include <mgba/internal/sm83/debugger/debugger.h>
 #include <mgba-util/crc32.h>
@@ -780,14 +782,22 @@ static bool _GBCoreSaveState(struct mCore* core, void* state) {
 }
 
 static bool _GBCoreLoadExtraState(struct mCore* core, const struct mStateExtdata* extdata) {
-	UNUSED(core);
-	UNUSED(extdata);
+	struct GB* gb = core->board;
+	if (gb->gxa) {
+		// A state from before GXA resets it to idle
+		struct mStateExtdataItem item;
+		GXADeserialize(gb->gxa, extdata && mStateExtdataGet(extdata, EXTDATA_SUBSYSTEM_START + GB_SUBSYSTEM_GXA, &item) ? &item : NULL);
+	}
 	return true;
 }
 
 static bool _GBCoreSaveExtraState(struct mCore* core, struct mStateExtdata* extdata) {
-	UNUSED(core);
-	UNUSED(extdata);
+	struct GB* gb = core->board;
+	if (gb->gxa && GXAPackCount(gb->gxa)) {
+		struct mStateExtdataItem item;
+		GXASerialize(gb->gxa, &item);
+		mStateExtdataPut(extdata, EXTDATA_SUBSYSTEM_START + GB_SUBSYSTEM_GXA, &item);
+	}
 	return true;
 }
 

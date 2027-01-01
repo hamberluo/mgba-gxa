@@ -62,6 +62,7 @@ DECL_BITFIELD(GBADebugFlags, uint16_t);
 DECL_BITS(GBADebugFlags, Level, 0, 3);
 DECL_BIT(GBADebugFlags, Send, 8);
 
+struct GXA;
 struct GBA {
 	struct mCPUComponent d;
 
@@ -101,6 +102,7 @@ struct GBA {
 	struct VFile* mbVf;
 
 	struct mAVStream* stream;
+	struct GXA* gxa; // external audio; NULL: none, the handshake fails
 	struct mKeyCallback* keyCallback;
 	struct mCoreCallbacksList coreCallbacks;
 

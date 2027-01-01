@@ -209,6 +209,7 @@ int mSDLRun(struct mSDLRenderer* renderer, struct mArguments* args) {
 	}
 	mCoreAutoloadSave(renderer->core);
 	mArgumentsApplyFileLoads(args, renderer->core);
+	mCoreAutoloadGXA(renderer->core);
 #ifdef ENABLE_SCRIPTING
 	struct mScriptBridge* bridge = mScriptBridgeCreate();
 #ifdef ENABLE_PYTHON

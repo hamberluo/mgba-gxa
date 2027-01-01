@@ -18,6 +18,11 @@ extern MGBA_EXPORT const uint32_t GBSavestateVersion;
 
 mLOG_DECLARE_CATEGORY(GB_STATE);
 
+enum {
+	GB_SUBSYSTEM_GXA = 0,
+	GB_SUBSYSTEM_MAX,
+};
+
 /* Savestate format:
  * 0x00000 - 0x00003: Version Magic (0x00400003)
  * 0x00004 - 0x00007: ROM CRC32

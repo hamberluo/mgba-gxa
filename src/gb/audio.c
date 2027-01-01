@@ -10,6 +10,7 @@
 #include <mgba/internal/gb/gb.h>
 #include <mgba/internal/gb/serialize.h>
 #include <mgba/internal/gb/io.h>
+#include <mgba/internal/gba/gxa.h>
 #ifdef M_CORE_GBA
 #include <mgba/internal/gba/audio.h>
 #endif
@@ -829,12 +830,19 @@ static void _sample(struct mTiming* timing, void* user, uint32_t cyclesLate) {
 	GBAudioSample(audio, mTimingCurrentTime(audio->timing));
 
 	mCoreSyncLockAudio(audio->p->sync);
-	mAudioBufferWrite(&audio->buffer, (int16_t*) audio->currentSamples, GB_MAX_SAMPLES);
+	// A copy: savestates keep currentSamples as the game made them
+	struct mStereoSample mixed[GB_MAX_SAMPLES];
+	memcpy(mixed, audio->currentSamples, sizeof(mixed));
+	if (audio->p->gxa) {
+		unsigned clock = audio->p->model == GB_MODEL_SGB ? SGB_SM83_FREQUENCY : DMG_SM83_FREQUENCY;
+		GXAMix(audio->p->gxa, (int16_t*) mixed, GB_MAX_SAMPLES, clock / SAMPLE_INTERVAL, audio->masterVolume);
+	}
+	mAudioBufferWrite(&audio->buffer, (int16_t*) mixed, GB_MAX_SAMPLES);
 	if (audio->p->stream) {
 		if (audio->p->stream->postAudioFrame) {
 			int i;
 			for (i = 0; i < GB_MAX_SAMPLES; ++i) {
-				audio->p->stream->postAudioFrame(audio->p->stream, audio->currentSamples[i].left,audio->currentSamples[i].right);
+				audio->p->stream->postAudioFrame(audio->p->stream, mixed[i].left, mixed[i].right);
 			}
 		}
 		if (audio->p->stream->postAudioBuffer) {

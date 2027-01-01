@@ -327,6 +327,7 @@ DECL_BITS(GBASerializedMiscFlags, KeyIRQKeys, 4, 11);
 enum {
 	GBA_SUBSYSTEM_VIDEO_RENDERER = 0,
 	GBA_SUBSYSTEM_SIO_DRIVER = 1,
+	GBA_SUBSYSTEM_GXA = 3, // 2 is taken in hamberluo/libretro-mgba, whose states this matches
 	GBA_SUBSYSTEM_MAX,
 };
 

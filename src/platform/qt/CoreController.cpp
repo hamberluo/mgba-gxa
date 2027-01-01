@@ -483,6 +483,7 @@ void CoreController::start() {
 	if (!m_patched) {
 		mCoreAutoloadPatch(m_threadContext.core);
 	}
+	loadGXA();
 	if (!mCoreThreadStart(&m_threadContext)) {
 		emit failed();
 		emit stopping();
@@ -876,8 +877,18 @@ void CoreController::loadPatch(const QString& patchPath) {
 		updateROMInfo();
 	}
 	if (mCoreThreadHasStarted(&m_threadContext)) {
+		loadGXA();
 		interrupter.resume();
 		reset();
+	}
+}
+
+void CoreController::loadGXA() {
+	int packs = mCoreAutoloadGXA(m_threadContext.core);
+	if (packs > 0) {
+		emit statusPosted(tr("GXA audio: %n pack(s) loaded", "", packs));
+	} else if (packs < 0) {
+		emit statusPosted(tr("The GXA pack beside this game is for another version"));
 	}
 }
 
@@ -895,6 +906,7 @@ void CoreController::replaceGame(const QString& path) {
 	} else {
 		mCoreLoadFile(m_threadContext.core, fname.toUtf8().constData());
 	}
+	loadGXA();
 	// TODO: Make sure updating the path is handled properly by everything that calls path() and baseDirectory()
 	updateROMInfo();
 }

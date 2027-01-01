@@ -26,6 +26,7 @@
 #include <mgba/internal/gba/renderers/video-software.h>
 #include <mgba/internal/gba/savedata.h>
 #include <mgba/internal/gba/serialize.h>
+#include <mgba/internal/gba/gxa.h>
 #include <mgba-util/crc32.h>
 #ifdef USE_ELF
 #include <mgba-util/elf-read.h>
@@ -919,11 +920,20 @@ static bool _GBACoreLoadExtraState(struct mCore* core, const struct mStateExtdat
 			ok = false;
 		}
 	}
+	if (gba->gxa) {
+		// A state from before GXA resets it to idle
+		GXADeserialize(gba->gxa, mStateExtdataGet(extdata, EXTDATA_SUBSYSTEM_START + GBA_SUBSYSTEM_GXA, &item) ? &item : NULL);
+	}
 	return ok;
 }
 
 static bool _GBACoreSaveExtraState(struct mCore* core, struct mStateExtdata* extdata) {
 	struct GBA* gba = core->board;
+	if (gba->gxa && GXAPackCount(gba->gxa)) {
+		struct mStateExtdataItem item;
+		GXASerialize(gba->gxa, &item);
+		mStateExtdataPut(extdata, EXTDATA_SUBSYSTEM_START + GBA_SUBSYSTEM_GXA, &item);
+	}
 	void* buffer = NULL;
 	size_t size = 0;
 	gba->video.renderer->saveState(gba->video.renderer, &buffer, &size);

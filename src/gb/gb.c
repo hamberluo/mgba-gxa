@@ -8,6 +8,7 @@
 #include <mgba/internal/defines.h>
 #include <mgba/internal/gb/io.h>
 #include <mgba/internal/gb/mbc.h>
+#include <mgba/internal/gba/gxa.h>
 #include <mgba/internal/sm83/sm83.h>
 
 #include <mgba/core/core.h>
@@ -117,6 +118,7 @@ static void GBInit(void* cpu, struct mCPUComponent* component) {
 
 	mCoreCallbacksListInit(&gb->coreCallbacks, 0);
 	gb->stream = NULL;
+	gb->gxa = NULL;
 
 	mTimingInit(&gb->timing, &gb->cpu->cycles, &gb->cpu->nextEvent);
 	gb->audio.timing = &gb->timing;
@@ -543,6 +545,9 @@ void GBApplyPatch(struct GB* gb, struct Patch* patch) {
 }
 
 void GBDestroy(struct GB* gb) {
+	GXADestroy(gb->gxa);
+	gb->gxa = NULL;
+
 	GBUnmapBIOS(gb);
 	GBUnloadROM(gb);
 
@@ -657,6 +662,9 @@ void GBReset(struct SM83Core* cpu) {
 	mTimingClear(&gb->timing);
 
 	GBMemoryReset(gb);
+	if (gb->gxa) {
+		GXADeserialize(gb->gxa, NULL); // registers go back, packs stay
+	}
 
 	if (gb->biosVf) {
 		if (!GBIsCompatibleBIOS(gb->biosVf, gb->model)) {

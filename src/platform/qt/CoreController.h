@@ -248,6 +248,7 @@ private:
 	void finishFrame();
 
 	void updatePlayerSave();
+	void loadGXA();
 
 	void updateFastForward(bool isChange);
 

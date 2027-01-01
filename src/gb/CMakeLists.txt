@@ -1,5 +1,7 @@
 include(ExportDirectory)
 set(SOURCE_FILES
+	../gba/gxa.c
+	../gba/gxa-pack.c
 	audio.c
 	cheats.c
 	core.c

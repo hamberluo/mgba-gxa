@@ -191,6 +191,9 @@ bool mCoreLoadSaveFile(struct mCore* core, const char* path, bool temporary);
 bool mCoreAutoloadSave(struct mCore* core);
 bool mCoreAutoloadPatch(struct mCore* core);
 bool mCoreAutoloadCheats(struct mCore* core);
+// Attaches GXA (mgba/internal/gba/gxa.h) with the packs beside the ROM: <base>.gxa, then every <base>.*.gxa. Call it
+// once patches are applied, as packs are matched to the ROM. Returns the packs loaded, or -1 if none of those found fit.
+int mCoreAutoloadGXA(struct mCore* core);
 
 bool mCoreSaveState(struct mCore* core, int slot, int flags);
 bool mCoreLoadState(struct mCore* core, int slot, int flags);
