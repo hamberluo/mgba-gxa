@@ -10,6 +10,7 @@
 #include <mgba-util/vfs.h>
 
 #include <errno.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -375,6 +376,8 @@ int main(int argc, char* argv[]) {
 #include <mgba-util/vector.h>
 
 int wmain(int argc, wchar_t* argv[]) {
+	// The C library reads paths in the system code page otherwise, and these are all UTF-8
+	setlocale(LC_CTYPE, ".UTF8");
 	struct StringList argv8;
 	StringListInit(&argv8, argc);
 	for (int i = 0; i < argc; ++i) {

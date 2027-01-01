@@ -149,10 +149,12 @@ int main(int argc, char* argv[]) {
 	}
 	QString invoke = application.invokeOnExit();
 	if (!invoke.isNull()) {
-		QByteArray proc = invoke.toUtf8();
 #ifdef Q_OS_WIN
-		_execl(proc.constData(), proc.constData(), NULL);
+		std::wstring proc = invoke.toStdWString();
+		std::wstring arg0 = L'"' + proc + L'"';
+		_wexecl(proc.c_str(), arg0.c_str(), NULL);
 #else
+		QByteArray proc = invoke.toUtf8();
 		execl(proc.constData(), proc.constData(), NULL);
 #endif
 	}

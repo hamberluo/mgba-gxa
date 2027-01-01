@@ -9,7 +9,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMessageBox>
-#include <QRegularExpression>
 
 #include "ApplicationUpdatePrompt.h"
 #include "ConfigController.h"
@@ -77,25 +76,18 @@ ApplicationUpdater::ApplicationUpdater(ConfigController* config, QObject* parent
 }
 
 QUrl ApplicationUpdater::manifestLocation() const {
-	return {"https://mgba.io/latest.ini"};
+	return {"https://github.com/hamberluo/mgba-gxa/releases/latest/download/latest.ini"};
 }
 
 QStringList ApplicationUpdater::listChannels() {
 	QStringList channels;
 	channels << QLatin1String("stable");
-	channels << QLatin1String("dev");
 	return channels;
 }
 
 QString ApplicationUpdater::currentChannel() {
-	QString version(projectVersion);
-	QString branch(gitBranch);
-	QRegularExpression stable("^(?:(?:refs/)?(?:tags|heads)/)?[0-9]+\\.[0-9]+\\.[0-9]+$");
-	if (branch.contains(stable) || (branch == "(unknown)" && version.contains(stable))) {
-		return QLatin1String("stable");
-	} else {
-		return QLatin1String("dev");
-	}
+	// This fork publishes releases only
+	return QLatin1String("stable");
 }
 
 QString ApplicationUpdater::readableChannel(const QString& channel) {

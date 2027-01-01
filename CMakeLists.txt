@@ -1048,12 +1048,21 @@ if(BUILD_QT AND (WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND ENABL
 endif()
 
 if(BUILD_UPDATER)
-	add_executable(updater-stub WIN32 ${CORE_VFS_SRC} ${VFS_SRC} ${OS_SRC} ${UTIL_BASE_SRC} ${THIRD_PARTY_SRC}
+	set(UPDATER_VFS_SRC ${VFS_SRC})
+	set(UPDATER_DEFINES ${FUNCTION_DEFINES} ${FEATURE_DEFINES})
+	set(UPDATER_LIB ${ZLIB_LIBRARY} ${ZLIB_LIBRARY} ${ZIP_LIBRARIES} ${OS_LIB})
+	if(MINGW AND USE_LZMA)
+		# It runs from the settings directory, away from the DLLs, and replaces them: read only 7z, and link statically
+		list(FILTER UPDATER_VFS_SRC EXCLUDE REGEX "vfs-zip|minizip")
+		list(REMOVE_ITEM UPDATER_DEFINES USE_LIBZIP USE_MINIZIP USE_ZLIB HAVE_CRC32)
+		set(UPDATER_LIB -static ws2_32 shlwapi)
+	endif()
+	add_executable(updater-stub WIN32 ${CORE_VFS_SRC} ${UPDATER_VFS_SRC} ${OS_SRC} ${UTIL_BASE_SRC} ${THIRD_PARTY_SRC}
 		${CMAKE_CURRENT_SOURCE_DIR}/src/core/config.c
 		${CMAKE_CURRENT_SOURCE_DIR}/src/feature/updater.c
 		${CMAKE_CURRENT_SOURCE_DIR}/src/tools/updater-main.c)
-	target_link_libraries(updater-stub ${ZLIB_LIBRARY} ${ZLIB_LIBRARY} ${ZIP_LIBRARIES} ${OS_LIB} ${PLATFORM_LIBRARY})
-	set_target_properties(updater-stub PROPERTIES COMPILE_DEFINITIONS "${OS_DEFINES};${FUNCTION_DEFINES};${FEATURE_DEFINES};BUILD_STATIC")
+	target_link_libraries(updater-stub ${UPDATER_LIB} ${PLATFORM_LIBRARY})
+	set_target_properties(updater-stub PROPERTIES COMPILE_DEFINITIONS "${OS_DEFINES};${UPDATER_DEFINES};BUILD_STATIC")
 	if(MSVC)
 		set_target_properties(updater-stub PROPERTIES LINK_FLAGS /ENTRY:mainCRTStartup)
 	else()

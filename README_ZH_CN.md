@@ -5,7 +5,7 @@ mGBA-GXA
 
 用法：把音频包和游戏放在同一文件夹，文件名相同，然后打开游戏，例如 `game.gba` 和 `game.gxa`。还有别的包就命名为 `game.music.gxa`、`game.voice.gxa`。加载是否成功，画面上会有提示。
 
-与 mGBA 的区别：支持 GXA 1.3（GBA、GB、GBC）；去掉了自动更新，因为它会换回官方版；快进时外部音频跟着加速；预编译包不含视频录制（FFmpeg）。
+与 mGBA 的区别：支持 GXA 1.3（GBA、GB、GBC）；从[本仓库的 Releases](https://github.com/hamberluo/mgba-gxa/releases) 下载和自动更新；快进时外部音频跟着加速；预编译包不含视频录制（FFmpeg）。
 
 以下是 mGBA 原本的说明。
 

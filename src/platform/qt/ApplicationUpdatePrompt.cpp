@@ -74,6 +74,7 @@ void ApplicationUpdatePrompt::promptRestart() {
 	ApplicationUpdater* updater = GBAApp::app()->updater();
 	QString filename = updater->destination();
 
+	bool ready = false;
 	QByteArray expectedHash = updater->updateInfo().sha256;
 	QCryptographicHash sha256(QCryptographicHash::Sha256);
 	QFile update(filename);
@@ -85,9 +86,10 @@ void ApplicationUpdatePrompt::promptRestart() {
 		update.remove();
 		m_ui.text->setText(tr("Downloading failed. Please update manually."));
 	} else {
+		ready = true;
 		m_ui.text->setText(tr("Downloading done. Press OK to restart %1 and install the update.")
 			.arg(QLatin1String(projectName)));
 	}
 	m_ui.buttonBox->button(QDialogButtonBox::Ok)->setEnabled(true);
-	connect(m_ui.buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
+	connect(m_ui.buttonBox, &QDialogButtonBox::accepted, this, ready ? &QDialog::accept : &QDialog::reject);
 }

@@ -5,7 +5,7 @@ An unofficial fork of [mGBA](https://mgba.io/) 0.11.0 that plays [GXA](https://g
 
 Put the pack beside the game under the same name and open the game: `game.gba` with `game.gxa`. More packs go beside it as `game.music.gxa`, `game.voice.gxa` and so on. A message on the screen says whether they were loaded.
 
-Differences from mGBA: GXA 1.3 for GBA, GB and GBC games, and no automatic updates, as those would install upstream mGBA. In fast-forward, GXA audio speeds up with the game. The prebuilt packages have no video recording (FFmpeg).
+Differences from mGBA: GXA 1.3 for GBA, GB and GBC games, and updates come from [this fork's releases](https://github.com/hamberluo/mgba-gxa/releases). In fast-forward, GXA audio speeds up with the game. The prebuilt packages have no video recording (FFmpeg).
 
 The rest of this file is mGBA's own README.
 

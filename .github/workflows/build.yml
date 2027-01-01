@@ -2,8 +2,9 @@ name: build
 on:
   push:
     branches: [gxa]
+    tags: ['*-gxa.*']
   workflow_dispatch:
-concurrency: { group: build, cancel-in-progress: true }
+concurrency: { group: 'build-${{ github.ref }}', cancel-in-progress: true }
 permissions:
   contents: read
 env:
@@ -75,6 +76,11 @@ jobs:
             cmake:p ninja:p gcc:p qt6-base:p qt6-multimedia:p qt6-tools:p sdl3:p libzip:p libpng:p
             libepoxy:p libelf:p lua:p freetype:p json-c:p cmocka:p pkgconf:p
       - run: cmake -S . -B build $OPTIONS -DFORCE_QT_VERSION=6 && ninja -C build
+      - name: The updater needs no DLLs of ours
+        run: |
+          # It runs from the settings directory, away from the package
+          objdump -p build/updater-stub.exe | grep "DLL Name" > dlls.txt
+          if grep -viE "api-ms-win|kernel32|shell32|shlwapi|ole32|ws2_32|user32|advapi32" dlls.txt; then exit 1; fi
       - run: ctest --test-dir build --output-on-failure -j4
         env: { QT_QPA_PLATFORM: offscreen }
       - name: Package
@@ -182,3 +188,35 @@ jobs:
         with: { name: 'screenshots-macos-${{ matrix.arch }}', path: shot-*.png }
       - uses: actions/upload-artifact@v5
         with: { name: 'mGBA-GXA-macos-${{ matrix.arch }}', path: '*.zip', if-no-files-found: error }
+
+  # A draft: publish it by hand once the package is tested. The app reads latest.ini from the newest published release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: windows
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ github.ref_name }}' }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v5
+        with: { name: mGBA-GXA-windows-x86_64, path: out/mGBA-GXA }
+      - run: |
+          cd out
+          NAME=mGBA-GXA-$TAG-windows-x64
+          zip -qr $NAME.zip mGBA-GXA
+          # The updater unpacks a whole block again for every file in it: no solid blocks
+          7z a -mx=9 -ms=off $NAME.7z mGBA-GXA > /dev/null
+          cat > latest.ini <<EOF
+          [meta]
+          bucket: https://github.com/$GITHUB_REPOSITORY/releases/download/
+
+          [platform.win64]
+          stable.name: $TAG/$NAME.7z
+          stable.version: $TAG
+          stable.rev: $(git rev-list HEAD --count)
+          stable.size: $(stat -c %s $NAME.7z)
+          stable.sha256: $(sha256sum $NAME.7z | cut -d' ' -f1)
+          EOF
+          cat latest.ini
+          gh release create "$TAG" --draft --verify-tag --title "mGBA-GXA $TAG" --notes "" $NAME.zip $NAME.7z latest.ini
