@@ -189,6 +189,8 @@ SettingsView::SettingsView(ConfigController* controller, InputController* inputC
 	}
 #endif
 
+	// The updater installs upstream mGBA, which has no GXA
+	m_ui.tabs->setRowHidden(m_pageIndex[Page::UPDATE], true);
 	ApplicationUpdater* updater = GBAApp::app()->updater();
 	m_ui.currentChannel->setText(ApplicationUpdater::readableChannel());
 	m_ui.currentVersion->setText(ApplicationUpdater::currentVersion());

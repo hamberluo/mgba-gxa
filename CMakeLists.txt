@@ -9,7 +9,7 @@ if(POLICY CMP0072)
 	set(OpenGL_GL_PREFERENCE LEGACY)
 endif()
 
-project(mGBA)
+project(mGBA-GXA)
 
 if(NOT DEFINED LIBMGBA_ONLY)
 	get_directory_property(LIBMGBA_ONLY EXCLUDE_FROM_ALL)
@@ -259,7 +259,7 @@ if(APPLE)
 		add_link_options(LINKER:-no_warn_duplicate_libraries)
 	endif()
 
-	if(NOT CMAKE_SYSTEM_VERSION VERSION_LESS "10.0") # Darwin 10.x is Mac OS X 10.6
+	if(NOT "$CACHE{CMAKE_OSX_DEPLOYMENT_TARGET}" AND NOT CMAKE_SYSTEM_VERSION VERSION_LESS "10.0") # Darwin 10.x is Mac OS X 10.6
 		set(CMAKE_OSX_DEPLOYMENT_TARGET "10.6")
 	endif()
 	# Not supported until Xcode 9
@@ -1122,6 +1122,7 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/include/mgba/flags.h DESTINATION ${CMA
 
 # Packaging
 install(FILES DESTINATION ${CMAKE_INSTALL_DOCDIR}/licenses COMPONENT ${BINARY_NAME})
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/res/licenses/cjson.txt ${CMAKE_CURRENT_SOURCE_DIR}/res/licenses/stb_vorbis.txt DESTINATION ${CMAKE_INSTALL_DOCDIR}/licenses COMPONENT ${BINARY_NAME})
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/res/licenses/inih.txt DESTINATION ${CMAKE_INSTALL_DOCDIR}/licenses COMPONENT ${BINARY_NAME})
 if(USE_DISCORD_RPC)
 	install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/res/licenses/discord-rpc.txt DESTINATION ${CMAKE_INSTALL_DOCDIR}/licenses COMPONENT ${BINARY_NAME})

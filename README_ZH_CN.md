@@ -1,3 +1,14 @@
+mGBA-GXA
+========
+
+[mGBA](https://mgba.io/) 0.11.0 的非官方分支，在 Windows、macOS、Linux 上支持 [GXA](https://github.com/hamberluo/gba-gxa) 外部音频包（ROM 之外的配音和音乐）。本分支与 mGBA 团队无关，问题请提到[这里](https://github.com/hamberluo/mgba-gxa/issues)，不要反馈给官方。
+
+用法：把音频包和游戏放在同一文件夹，文件名相同，然后打开游戏，例如 `game.gba` 和 `game.gxa`。还有别的包就命名为 `game.music.gxa`、`game.voice.gxa`。加载是否成功，画面上会有提示。
+
+与 mGBA 的区别：支持 GXA 1.3（GBA、GB、GBC）；去掉了自动更新，因为它会换回官方版；快进时外部音频跟着加速；预编译包不含视频录制（FFmpeg）。
+
+以下是 mGBA 原本的说明。
+
 mGBA
 ====
 
