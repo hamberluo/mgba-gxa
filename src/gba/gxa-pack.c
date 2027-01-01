@@ -18,7 +18,8 @@ struct GXATrack {
 	uint16_t id;
 	int32_t loop;
 	float gainDb;
-	const uint8_t* data;   // NULL: listed, but its file is not in the zip
+	bool present;   // false: listed, but its file is not in the zip
+	size_t local;   // the file's local header
 	size_t size;
 };
 
@@ -46,7 +47,7 @@ struct GXAPack {
 struct GXAEntry {
 	const char* name;
 	size_t nameLen;
-	const uint8_t* data;
+	size_t local;
 	size_t size;
 };
 
@@ -63,7 +64,25 @@ static bool _fits(size_t offset, size_t len, size_t size) {
 	return offset <= size && len <= size - offset;
 }
 
-// The central directory's entries; false on anything but a plain store-only zip.
+// An entry's bytes. Looked up when needed: reading every local header of a large pack touches the whole file.
+static const uint8_t* _data(const uint8_t* z, size_t size, size_t local, size_t length) {
+	if (!_fits(local, 30, size) || _le32(&z[local]) != 0x04034B50) {
+		return NULL;
+	}
+	size_t data = local + 30 + _le16(&z[local + 26]) + _le16(&z[local + 28]);   // <= size + 2 * 0xFFFF
+	return _fits(data, length, size) ? &z[data] : NULL;
+}
+
+static int _byName(const void* a, const void* b) {
+	const struct GXAEntry* x = a;
+	const struct GXAEntry* y = b;
+	if (x->nameLen != y->nameLen) {
+		return x->nameLen < y->nameLen ? -1 : 1;
+	}
+	return memcmp(x->name, y->name, x->nameLen);
+}
+
+// The central directory's entries, sorted by _byName; false on anything but a plain store-only zip.
 static bool _readZip(const uint8_t* z, size_t size, struct GXAEntry** out, size_t* count) {
 	if (size < 22) {
 		return false;
@@ -91,34 +110,26 @@ static bool _readZip(const uint8_t* z, size_t size, struct GXAEntry** out, size_
 		size_t skip = 46 + nameLen + _le16(&z[cd + 30]) + _le16(&z[cd + 32]);
 		size_t local = _le32(&z[cd + 42]);
 		if (method != 0 || csize != usize || !_fits(cd, skip, size) || !_fits(local, 30, size) ||
-		    _le32(&z[local]) != 0x04034B50) {
+		    !_fits(local + 30, csize, size)) {
 			break;
 		}
-		size_t data = local + 30 + _le16(&z[local + 26]) + _le16(&z[local + 28]);   // <= size + 2 * 0xFFFF
-		if (!_fits(data, csize, size)) {
-			break;
-		}
-		entries[i] = (struct GXAEntry) { (const char*) &z[cd + 46], nameLen, &z[data], csize };
+		entries[i] = (struct GXAEntry) { (const char*) &z[cd + 46], nameLen, local, csize };
 		cd += skip;
 	}
 	if (i != n) {
 		free(entries);
 		return false;
 	}
+	qsort(entries, n, sizeof(*entries), _byName);
 	*out = entries;
 	*count = n;
 	return true;
 }
 
+// e is sorted: a voice pack looks up tens of thousands of files
 static const struct GXAEntry* _find(const struct GXAEntry* e, size_t n, const char* name) {
-	size_t len = strlen(name);
-	size_t i;
-	for (i = 0; i < n; ++i) {
-		if (e[i].nameLen == len && !memcmp(e[i].name, name, len)) {
-			return &e[i];
-		}
-	}
-	return NULL;
+	struct GXAEntry key = { .name = name, .nameLen = strlen(name) };
+	return bsearch(&key, e, n, sizeof(key), _byName);
 }
 
 static int _byId(const void* a, const void* b) {
@@ -140,8 +151,8 @@ static bool _hex(const char* s, uint8_t out[20]) {
 	return true;
 }
 
-static bool _manifest(struct GXAPack* pack, const struct GXAEntry* m, const struct GXAEntry* e, size_t n) {
-	cJSON* root = cJSON_ParseWithLength((const char*) m->data, m->size);
+static bool _manifest(struct GXAPack* pack, const uint8_t* json, size_t size, const struct GXAEntry* e, size_t n) {
+	cJSON* root = cJSON_ParseWithLength((const char*) json, size);
 	if (!root) {
 		return false;
 	}
@@ -215,7 +226,8 @@ static bool _manifest(struct GXAPack* pack, const struct GXAEntry* m, const stru
 		tr->gainDb = cJSON_IsNumber(gain) ? (float) gain->valuedouble : 0;
 		const struct GXAEntry* f = _find(e, n, file->valuestring);
 		if (f) {
-			tr->data = f->data;
+			tr->present = true;
+			tr->local = f->local;
 			tr->size = f->size;
 		}
 	}
@@ -237,13 +249,14 @@ struct GXAPack* GXAPackOpen(struct VFile* vf) {
 	struct GXAEntry* entries = NULL;
 	size_t n = 0;
 	const struct GXAEntry* m;
+	const uint8_t* json;
 	if (!pack->map || !_readZip(pack->map, pack->mapSize, &entries, &n) || !(m = _find(entries, n, "manifest.json")) ||
-	    !_manifest(pack, m, entries, n)) {
+	    !(json = _data(pack->map, pack->mapSize, m->local, m->size)) || !_manifest(pack, json, m->size, entries, n)) {
 		free(entries);
 		GXAPackClose(pack);
 		return NULL;
 	}
-	sha1Buffer(m->data, m->size, pack->id);
+	sha1Buffer(json, m->size, pack->id);
 	free(entries);
 	return pack;
 }
@@ -300,10 +313,11 @@ enum GXAMatch GXAPackMatch(const struct GXAPack* pack, const void* rom, size_t s
 bool GXAPackTrack(const struct GXAPack* pack, uint16_t id, const void** data, size_t* size, int32_t* loop, float* gainDb) {
 	struct GXATrack key = { .id = id };
 	const struct GXATrack* t = bsearch(&key, pack->tracks, pack->nTracks, sizeof(key), _byId);
-	if (!t || !t->data) {
+	const uint8_t* bytes = t && t->present ? _data(pack->map, pack->mapSize, t->local, t->size) : NULL;
+	if (!bytes) {
 		return false;
 	}
-	*data = t->data;
+	*data = bytes;
 	*size = t->size;
 	*loop = t->loop;
 	*gainDb = t->gainDb;
