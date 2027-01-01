@@ -83,8 +83,11 @@ jobs:
           cp build/mGBA-GXA.exe LICENSE README.md README_ZH_CN.md mGBA-GXA/
           cp -r res/shaders res/licenses res/nointro.dat mGBA-GXA/
           $(command -v windeployqt6 || command -v windeployqt-qt6) --release --no-translations --no-opengl-sw mGBA-GXA/mGBA-GXA.exe
+          # Qt's FFmpeg plugin is not needed, and MSYS2 builds FFmpeg with GPL parts
+          rm -f mGBA-GXA/multimedia/ffmpeg* mGBA-GXA/{av,sw}*-*.dll
           # windeployqt covers Qt only; the rest comes from what the exe and the plugins load
           find mGBA-GXA -name '*.exe' -o -name '*.dll' | xargs -n1 ldd | awk '$3 ~ "^/ucrt64/" { print $3 }' | sort -u | xargs cp -ut mGBA-GXA
+          ! ls mGBA-GXA | grep -iE "avcodec|x264|x265"
           ls mGBA-GXA
       - name: The package starts without MSYS2
         shell: pwsh
@@ -142,6 +145,7 @@ jobs:
           APP=build/qt/mGBA-GXA.app
           cp -R res/shaders res/licenses res/nointro.dat LICENSE $APP/Contents/Resources/
           ~/Qt/6.8.3/macos/bin/macdeployqt $APP -always-overwrite
+          rm -f $APP/Contents/PlugIns/multimedia/libffmpeg* $APP/Contents/Frameworks/lib{av,sw}*.dylib
           tools/bundle-rpath.sh $APP
           codesign --force --deep -s - --entitlements res/entitlements.plist $APP
           codesign --verify --deep --strict $APP
@@ -155,7 +159,17 @@ jobs:
           for i in 1 2 3 4 5 6; do sleep 2; screencapture -x shot-$i.png || true; done
           kill $pid || { grep -v ": <" libs.txt | head -20; exit 1; }
           test -s libs.txt
-          ! grep -E "/opt/homebrew|/usr/local/(opt|Cellar|lib)" libs.txt
+          # SDL opens libusb by name if the Mac has it, and works without
+          ! grep -v libusb libs.txt | grep -E "/opt/homebrew|/usr/local/(opt|Cellar|lib)"
+      - name: Compare the picture with software drawing and with upstream mGBA
+        continue-on-error: true
+        run: |
+          shoot() { "$2" -C audioSync=0 -C videoSync=1 ~/game/conformance.gba & sleep 12; screencapture -x shot-$1.png; kill $!; sleep 1; }
+          curl -fsSLo up.dmg https://github.com/mgba-emu/mgba/releases/download/0.11.0/mGBA-0.11.0-macos.dmg
+          hdiutil attach -quiet -mountpoint /tmp/up up.dmg
+          shoot upstream "$(ls -d /tmp/up/*.app /tmp/up/*/*.app 2>/dev/null | head -1)/Contents/MacOS/mGBA"
+          printf '[General]\ndisplayDriver=0\n' > ~/.config/mgba/qt.ini
+          shoot software build/qt/mGBA-GXA.app/Contents/MacOS/mGBA-GXA
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: 'screenshots-macos-${{ matrix.arch }}', path: shot-*.png }
