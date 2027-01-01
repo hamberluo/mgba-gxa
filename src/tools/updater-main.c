@@ -197,6 +197,10 @@ bool extractArchive(struct VDir* archive, const char* root, bool prefix) {
 int main(int argc, char* argv[]) {
 	UNUSED(argc);
 	UNUSED(argv);
+#ifdef _WIN32
+	// The C library reads paths in the system code page otherwise, and these are all UTF-8
+	setlocale(LC_CTYPE, ".UTF8");
+#endif
 	struct mCoreConfig config;
 	char updateArchive[PATH_MAX] = {0};
 	char bin[PATH_MAX] = {0};
@@ -354,6 +358,14 @@ int main(int argc, char* argv[]) {
 			unlink(portableIni);
 		}
 	}
+	if (ok != 0) {
+		// Open the old version again if the update failed
+		const char* command = mUpdateGetCommand(&config);
+		if (command) {
+			strlcpy(bin, command, sizeof(bin));
+			ok = 0;
+		}
+	}
 	mCoreConfigDeinit(&config);
 	fclose(logfile);
 	if (ok == 0) {
@@ -376,8 +388,6 @@ int main(int argc, char* argv[]) {
 #include <mgba-util/vector.h>
 
 int wmain(int argc, wchar_t* argv[]) {
-	// The C library reads paths in the system code page otherwise, and these are all UTF-8
-	setlocale(LC_CTYPE, ".UTF8");
 	struct StringList argv8;
 	StringListInit(&argv8, argc);
 	for (int i = 0; i < argc; ++i) {
